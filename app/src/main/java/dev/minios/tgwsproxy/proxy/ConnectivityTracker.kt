@@ -43,17 +43,25 @@ class ConnectivityTracker(private val clock: () -> Long = { System.nanoTime() / 
     val state: StateFlow<ConnectivitySnapshot> = _state.asStateFlow()
     private val pending = mutableSetOf<AutoCloseable>()
 
-    fun updateNetwork(networkId: Long?, status: NetworkStatus): Boolean = synchronized(lock) {
-        val previous = _state.value
-        if (previous.stopped || (previous.networkId == networkId && previous.network == status)) return@synchronized false
-        closePending()
-        _state.value = ConnectivitySnapshot(previous.epoch + 1, networkId, status)
-        true
+    fun updateNetwork(networkId: Long?, status: NetworkStatus): Boolean {
+        val resources = synchronized(lock) {
+            val previous = _state.value
+            if (previous.stopped || (previous.networkId == networkId && previous.network == status)) return false
+            detachPending().also {
+                _state.value = ConnectivitySnapshot(previous.epoch + 1, networkId, status)
+            }
+        }
+        resources.forEach(::closeResource)
+        return true
     }
 
-    fun stop() = synchronized(lock) {
-        closePending()
-        _state.value = ConnectivitySnapshot(epoch = _state.value.epoch + 1, stopped = true)
+    fun stop() {
+        val resources = synchronized(lock) {
+            detachPending().also {
+                _state.value = ConnectivitySnapshot(epoch = _state.value.epoch + 1, stopped = true)
+            }
+        }
+        resources.forEach(::closeResource)
     }
 
     fun isCurrent(epoch: Long): Boolean = synchronized(lock) {
@@ -108,9 +116,11 @@ class ConnectivityTracker(private val clock: () -> Long = { System.nanoTime() / 
         _state.value = _state.value.copy(exhausted = _state.value.exhausted + target)
     }
 
-    private fun closePending() {
-        pending.forEach { try { it.close() } catch (_: Exception) {} }
-        pending.clear()
+    // Socket.close() can call releaseSocket() (for example, an H2 lane's socket).
+    private fun detachPending(): List<AutoCloseable> = pending.toList().also { pending.clear() }
+
+    private fun closeResource(resource: AutoCloseable) {
+        try { resource.close() } catch (_: Exception) {}
     }
 
     private fun pruneEvidence() {

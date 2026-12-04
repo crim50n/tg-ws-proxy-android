@@ -125,8 +125,8 @@
     <string name="settings_dynamic_color">Адаптивные цвета</string>
     <string name="settings_dynamic_color_desc">Использовать палитру Material You устройства</string>
     <string name="settings_support">Поддержка и диагностика</string>
-    <string name="settings_reset_title">Сбросить настройки</string>
-    <string name="settings_reset_warning">Все настройки, включая оформление, вернутся к значениям по умолчанию. Будет создан новый секрет прокси — добавьте новую ссылку в Telegram. Если прокси запущен, он перезапустится. Журнал диагностики сохранится.</string>
+    <string name="settings_reset_title">Сбросить подключение и энергопотребление</string>
+    <string name="settings_reset_warning">К значениям по умолчанию вернутся только разделы «Подключение» и «Энергопотребление». Ссылка прокси и остальные настройки не изменятся. Изменения вступят в силу после выхода из настроек.</string>
     <string name="settings_reset_confirm">Сбросить</string>
     <string name="power_profile_update_title">Настройки энергопотребления обновлены</string>
     <string name="power_profile_update_message">После обновления приложение применило более экономичный профиль, потому что все пять параметров совпадали с прежними значениями по умолчанию. Тестирование показало, что этот профиль заметно уменьшает фоновую нагрузку на процессор и частоту пробуждений радиомодуля, сохраняя работоспособность прокси в большинстве сетей.\n\nИзменённые настройки:\n• Не давать устройству засыпать: выключено\n• Подготавливать WebSocket-соединения: выключено\n• Интервал поддержания WebSocket: 180 секунд\n• Проверка маршрутов: выключена\n• Обновление доменов Cloudflare: выключено\n\nЕсли хотя бы один параметр энергопотребления отличался от прежнего значения по умолчанию, весь профиль был сохранён. Если вашей сети требуется более устойчивое фоновое соединение, параметры можно в любое время изменить в разделе «Настройки → Энергопотребление».</string>
@@ -240,6 +240,10 @@
     <!-- About screen -->
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия %1$s</string>
+    <string name="about_whats_new">Что нового</string>
+    <string name="about_release_history">Все версии</string>
+    <string name="about_notes_missing">Для этой версии ещё нет заметок о выпуске.</string>
+    <string name="about_notes_failed">Не удалось загрузить заметки о выпуске с GitHub.</string>
     <string name="about_description">Локальный MTProto-мост для Telegram с маршрутами через WebSocket, Cloudflare и прямой TCP.</string>
     <string name="about_local_title">Локальный прокси</string>
     <string name="about_local_text">Без root-прав и отдельного аккаунта приложения. Нет рекламы и аналитики. Прокси работает на устройстве и подключается через удалённые транспортные сервисы.</string>

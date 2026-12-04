@@ -32,6 +32,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val configRepo = ConfigRepository(application)
     private val updateRepository = UpdateRepository(application)
+    suspend fun installedReleaseNotes() = updateRepository.installedReleaseNotes()
     private val _configLoaded = MutableStateFlow(false)
 
     val config: StateFlow<ProxyConfig> = configRepo.configFlow
@@ -100,6 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopProxy() {
+        DiagnosticLogger.event("ui_stop_requested")
         val ctx = getApplication<Application>()
         ProxyService.stop(ctx)
     }

@@ -223,8 +223,31 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.settings_reset_warning)) },
             confirmButton = {
                 TextButton(onClick = {
+                    val defaults = ProxyConfig(secret = config.secret)
+                    autoOptimizeConnection = defaults.autoOptimizeConnection
+                    cfEnabled = defaults.cfProxyEnabled
+                    cfPriority = defaults.cfProxyPriority
+                    cfFirst = defaults.cfProxyFirst
+                    cfDomain = defaults.customCfDomains().joinToString("\n")
+                    useCfDomain = defaults.customCfDomains().isNotEmpty()
+                    workerDomains = defaults.cfWorkerDomains.joinToString("\n")
+                    cfSecure = defaults.cfSecure
+                    cfH2Media = defaults.cfH2Media
+                    dcRedirects = defaults.dcRedirectsText()
+                    forceTestDc = defaults.forceTestDc
+                    bufKb = (defaults.bufferSize / 1024).toString()
+                    poolSize = defaults.poolSize.toString()
+                    keepCpuAwake = defaults.keepCpuAwake
+                    preconnectWebSockets = defaults.preconnectWebSockets
+                    webSocketPingIntervalSeconds = defaults.webSocketPingIntervalSeconds
+                    routeProbesEnabled = defaults.routeProbesEnabled
+                    cfDomainRefreshEnabled = defaults.cfDomainRefreshEnabled
+                    cfDomainError = null
+                    workerError = null
+                    dcError = null
+                    bufferError = null
+                    poolError = null
                     resetSettingsDialogVisible = false
-                    onExit(ProxyConfig())
                 }) {
                     Text(stringResource(R.string.settings_reset_confirm))
                 }

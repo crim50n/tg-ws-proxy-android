@@ -8,6 +8,31 @@ import org.junit.Test
 
 class ConnectivityTrackerTest {
     @Test
+    fun `stop and network change close all sockets that unregister themselves on close`() {
+        for (stopping in listOf(true, false)) {
+            val health = ConnectivityTracker()
+            health.updateNetwork(1, NetworkStatus.ONLINE)
+            val epoch = health.state.value.epoch
+            var closed = 0
+            repeat(2) {
+                val socket = object : Socket() {
+                    override fun close() {
+                        assertFalse(health.isCurrent(epoch))
+                        health.releaseSocket(this)
+                        closed++
+                        super.close()
+                    }
+                }
+                assertTrue(health.trackSocket(epoch, socket))
+            }
+            if (stopping) health.stop() else assertTrue(health.updateNetwork(2, NetworkStatus.ONLINE))
+            assertEquals(2, closed)
+            assertEquals(stopping, health.state.value.stopped)
+            assertFalse(health.isCurrent(epoch))
+        }
+    }
+
+    @Test
     fun `ongoing response refresh keeps unverified network useful across observation windows`() {
         var time = 0L
         val health = ConnectivityTracker { time }

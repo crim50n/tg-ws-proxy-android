@@ -127,8 +127,8 @@
     <string name="settings_dynamic_color">Adaptive colors</string>
     <string name="settings_dynamic_color_desc">Use the device Material You palette</string>
     <string name="settings_support">Support and diagnostics</string>
-    <string name="settings_reset_title">Reset settings to defaults</string>
-    <string name="settings_reset_warning">Restores all settings, including appearance, and generates a new proxy secret. Add the new proxy link in Telegram. If the proxy is running, it will restart. Diagnostic logs are kept.</string>
+    <string name="settings_reset_title">Reset connection and power settings</string>
+    <string name="settings_reset_warning">Only Connection and Power usage return to their defaults. The proxy link and other settings stay unchanged. Changes take effect when you exit Settings.</string>
     <string name="settings_reset_confirm">Reset</string>
     <string name="power_profile_update_title">Power settings updated</string>
     <string name="power_profile_update_message">After the update, the app applied a more efficient power profile because all five settings still matched the previous defaults. Testing showed that this profile substantially reduces idle CPU and radio wakeups while keeping the proxy usable on most networks.\n\nChanged settings:\n• Keep device awake: off\n• Prepare WebSocket connections: off\n• WebSocket keepalive: 180 seconds\n• Route checks: off\n• Cloudflare domain updates: off\n\nIf at least one power setting differed from the previous defaults, the entire profile was preserved. You can change these options at any time in Settings → Power usage if your network needs a more persistent background connection.</string>
@@ -244,6 +244,10 @@
     <!-- About screen -->
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_whats_new">What’s new</string>
+    <string name="about_release_history">All releases</string>
+    <string name="about_notes_missing">No release notes have been published for this version.</string>
+    <string name="about_notes_failed">Could not load release notes from GitHub.</string>
     <string name="about_description">A local MTProto bridge for Telegram with WebSocket, Cloudflare, and direct TCP routes.</string>
     <string name="about_local_title">Local proxy</string>
     <string name="about_local_text">No root or separate app account required. No ads or analytics. The proxy runs on this device and connects through remote transport services.</string>

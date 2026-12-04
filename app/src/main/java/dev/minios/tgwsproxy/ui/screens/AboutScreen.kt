@@ -10,6 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,14 +38,55 @@ private const val FLOWSEAL_URL = "https://github.com/Flowseal/tg-ws-proxy"
 fun AboutScreen(
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
+    loadReleaseNotes: suspend () -> String?,
     onOpenUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val showWhatsNew = rememberSaveable { mutableStateOf(false) }
     val openUrl: (String) -> Unit = { url ->
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {}
+    }
+
+    if (showWhatsNew.value) {
+        val missing = stringResource(R.string.about_notes_missing)
+        val failed = stringResource(R.string.about_notes_failed)
+        val notes = remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(missing, failed) {
+            notes.value = try {
+                loadReleaseNotes() ?: missing
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showWhatsNew.value = false },
+            title = { Text(stringResource(R.string.about_whats_new)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.titleSmall)
+                    notes.value?.let { Text(it) } ?: CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showWhatsNew.value = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { openUrl("$PROJECT_URL/releases") }) {
+                    Text(stringResource(R.string.about_release_history))
+                }
+            },
+        )
     }
 
     Scaffold(
@@ -107,6 +153,9 @@ fun AboutScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
+                    }
+                    TextButton(onClick = { showWhatsNew.value = true }) {
+                        Text(stringResource(R.string.about_whats_new))
                     }
                 }
 

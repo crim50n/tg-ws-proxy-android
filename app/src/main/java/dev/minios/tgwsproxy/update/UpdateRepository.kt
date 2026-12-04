@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
 private const val RELEASE_API_URL =
-    "https://api.github.com/repos/crim50n/tg-ws-proxy-android/releases/latest"
+    "https://api.github.com/repos/crim50n/tg-ws-proxy-android/releases"
 private const val MANIFEST_URL =
     "https://raw.githubusercontent.com/crim50n/tg-ws-proxy-android/master/update.json"
 private const val RELEASE_TAG_URL =
@@ -70,6 +70,7 @@ private data class GitHubAsset(
 
 @Serializable
 private data class GitHubRelease(
+    val body: String? = null,
     @SerialName("tag_name") val tagName: String,
     @SerialName("html_url") val htmlUrl: String,
     val draft: Boolean = false,
@@ -237,8 +238,29 @@ class UpdateRepository(context: Context) {
         }
     }
 
+    suspend fun installedReleaseNotes(): String? = withContext(Dispatchers.IO) {
+        val tag = "v${BuildConfig.VERSION_NAME}"
+        val cacheKey = "release_notes_$tag"
+        try {
+            val notes = createRequest("$RELEASE_API_URL/tags/$tag", "application/vnd.github+json", githubApi = true)
+                .useResponse { response ->
+                    if (response.code == 404) return@useResponse null
+                    if (!response.isSuccessful) throw IOException("GitHub API HTTP ${response.code}")
+                    val release = json.decodeFromString<GitHubRelease>(readResponse(response, MAX_API_CHARS))
+                    require(release.tagName == tag)
+                    release.body?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            preferences.edit().putString(cacheKey, notes).apply()
+            notes
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            preferences.getString(cacheKey, null) ?: throw e
+        }
+    }
+
     private suspend fun fetchLatestRelease(): UpdateInfo {
-        return createRequest(RELEASE_API_URL, "application/vnd.github+json", githubApi = true).useResponse { response ->
+        return createRequest("$RELEASE_API_URL/latest", "application/vnd.github+json", githubApi = true).useResponse { response ->
             if (!response.isSuccessful) error("GitHub API HTTP ${response.code}")
             val githubRelease = json.decodeFromString<GitHubRelease>(readResponse(response, MAX_API_CHARS))
             require(!githubRelease.draft && !githubRelease.prerelease) { "Invalid GitHub release" }

@@ -213,6 +213,7 @@ private fun AppNavigation(viewModel: MainViewModel, pendingUpdateOpen: Boolean, 
             AboutScreen(
                 updateState = updateState,
                 onCheckForUpdates = { viewModel.checkForUpdates() },
+                loadReleaseNotes = viewModel::installedReleaseNotes,
                 onOpenUpdate = { viewModel.openAvailableUpdate() },
                 onBack = { currentScreen = Screen.Main },
             )
