@@ -1,6 +1,7 @@
 package dev.minios.tgwsproxy.proxy
 
 import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -19,6 +20,43 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CfTransportPolicyTest {
+    @Test fun refusedPreferredHttpCanRecoverOnTlsDuringAndAfterRefusal() = runTest {
+        val policy = CfTransportPolicy(clock = { testScheduler.currentTime }, pauseConnectErrors = true)
+        repeat(3) { policy.recordSuccess(false) }
+        val attempted = mutableListOf<Boolean>()
+        repeat(2) {
+            val result = policy.connect("cf.example", true, 8_000) { tls, _ ->
+                attempted += tls
+                if (!tls) throw ConnectException()
+                "connected"
+            }
+            assertTrue(result!!.secure)
+            policy.recordSuccess(result.secure)
+        }
+        assertEquals(listOf(false, true, true), attempted)
+    }
+
+    @Test fun refusedCloudflareConnectionsPauseOnlyTheFailedModeWithoutDowngrade() = runTest {
+        for (error in listOf(ConnectException(), NoRouteToHostException())) {
+            val policy = CfTransportPolicy(clock = { testScheduler.currentTime }, pauseConnectErrors = true)
+            suspend fun tryTls() = policy.connect<String>("cf.example", true, testScheduler.currentTime + 8_000) { tls, _ ->
+                assertTrue(tls)
+                throw error
+            }
+            assertNull(tryTls())
+            assertFalse(policy.tlsAvailable("CF.EXAMPLE"))
+            assertTrue(policy.tlsAvailable("other.example"))
+            testScheduler.advanceTimeBy(29_999)
+            assertNull(policy.connect<String>("CF.EXAMPLE", true, testScheduler.currentTime + 8_000) { _, _ ->
+                fail("must not retry or downgrade during a connection error pause")
+                "unexpected"
+            })
+            assertFalse(policy.connect("cf.example", false, testScheduler.currentTime + 8_000) { tls, _ -> tls }!!.secure)
+            testScheduler.advanceTimeBy(1)
+            assertTrue(policy.connect("cf.example", true, testScheduler.currentTime + 8_000) { tls, _ -> tls }!!.secure)
+        }
+    }
+
     @Test fun tlsTimeoutAllowsPort80AndPreservesTheCooldownForOtherClients() = runTest {
         val policy = CfTransportPolicy(clock = { testScheduler.currentTime })
         val attempted = mutableListOf<Boolean>()

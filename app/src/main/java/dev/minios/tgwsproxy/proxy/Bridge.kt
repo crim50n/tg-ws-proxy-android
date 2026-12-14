@@ -3,6 +3,7 @@ package dev.minios.tgwsproxy.proxy
 import android.util.Log
 import dev.minios.tgwsproxy.diagnostics.DiagnosticLogger
 import dev.minios.tgwsproxy.diagnostics.DiagnosticRedactor
+import dev.minios.tgwsproxy.proxy.DirectWsCooldown.Admission
 import kotlinx.coroutines.*
 import kotlinx.coroutines.selects.select
 import java.io.InputStream
@@ -82,7 +83,6 @@ class Bridge(private val connectivity: ConnectivityTracker) {
     private val DC_FAIL_COOLDOWN_MS = 30_000L
     private val WS_FAIL_TIMEOUT_MS = 2_000
     private val WS_NORMAL_TIMEOUT_MS = 10_000
-    private val DIRECT_IP_FAIL_COOLDOWN_MS = 60 * 60_000L
 
     private fun checkEpoch(epoch: Long) {
         if (!connectivity.isCurrent(epoch)) throw CancellationException("Connectivity changed")
@@ -150,19 +150,17 @@ class Bridge(private val connectivity: ConnectivityTracker) {
 
     enum class UpstreamType { WEBSOCKET, CFPROXY, TCP }
 
-    // WS blacklist: DCs that always return redirects (permanent, like Python ws_blacklist)
-    private val wsBlacklist = ConcurrentHashMap.newKeySet<String>()
+    private val directCooldown = DirectWsCooldown()
 
     // DC fail cooldown: timestamp until which WS timeout is reduced
     private val dcFailUntil = ConcurrentHashMap<String, Long>()
-    private val directIpFailUntil = ConcurrentHashMap<String, Long>()
     private val directWsCircuitBreaker = DirectWsCircuitBreaker()
     private val pendingSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val cfRuntimeLock = Any()
     private var cfRuntime: CfRuntime? = null
 
     private class CfRuntime(val epoch: Long) {
-        val cloudflare = CfTransportPolicy()
+        val cloudflare = CfTransportPolicy(pauseConnectErrors = true)
         val workers = CfTransportPolicy(lastSuccessWins = true)
         val rateLimits = CfCooldownTracker()
         val workerCooldowns = WorkerCooldownTracker()
@@ -205,9 +203,8 @@ class Bridge(private val connectivity: ConnectivityTracker) {
         synchronized(cfRuntimeLock) { cfRuntime = null }
         pendingSockets.forEach { try { it.close() } catch (_: Exception) {} }
         pendingSockets.clear()
-        wsBlacklist.clear()
+        directCooldown.reset()
         dcFailUntil.clear()
-        directIpFailUntil.clear()
         cfDnsResolver.reset()
         directWsCircuitBreaker.reset()
         h2Pool.reset()
@@ -217,7 +214,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
      * Get a summary of currently blacklisted DCs (for stats logging, #12).
      */
     fun blacklistSummary(): String {
-        val bl = wsBlacklist.toList()
+        val bl = directCooldown.redirectedKeys()
         return if (bl.isEmpty()) "none" else bl.sorted().joinToString(", ") { "DC$it" }
     }
 
@@ -336,43 +333,37 @@ class Bridge(private val connectivity: ConnectivityTracker) {
             context.ensureActive()
         }
 
-        // If DC not in config or WS blacklisted -> skip WS, go straight to fallback
         val targetIp = config.dcRedirects[dc]
-        if (targetIp == null || dcKey in wsBlacklist) {
-            if (targetIp == null) {
-                Log.i(TAG, "DC$dc not in config -> fallback")
-            } else {
-                Log.i(TAG, "DC$dc$mediaTag WS blacklisted -> fallback")
-            }
-            if (dcKey in wsBlacklist) record(epoch, dc, isMedia, TransportRoute.WEBSOCKET, RoutePhase.COOLDOWN)
+        val fallbackFirst = targetIp == null || directCooldown.suppressed(dcKey, targetIp, config.cfProxyEnabled)
+        var admission: Admission = Admission.Open
+        if (fallbackFirst) {
+            if (targetIp != null) record(epoch, dc, isMedia, TransportRoute.WEBSOCKET, RoutePhase.COOLDOWN)
             val conn = doFallback(dc, isMedia, config, protoTag, relayInit, tcpFallback, epoch, allowCf = !cfAttempted)
             if (conn != null) return conn
             context.ensureActive()
-            connectivity.recordExhausted(epoch, RouteTarget(dc, isMedia))
-            throw ProxyException("DC$dc$mediaTag no fallback available")
+            connectivity.recordIfCurrent(epoch) {
+                if (targetIp != null) admission = directCooldown.afterFallbackFailure(dcKey, targetIp, config.cfProxyEnabled)
+            }
+            checkEpoch(epoch)
+            if (targetIp == null || admission == Admission.Blocked) {
+                connectivity.recordExhausted(epoch, RouteTarget(dc, isMedia))
+                throw ProxyException("DC$dc$mediaTag no fallback available")
+            }
         }
+        val probe = admission as? Admission.Probe
+        if (probe != null) DiagnosticLogger.event("direct_ws_recovery_probe", "dc" to dc, "media" to isMedia)
 
         // Determine WS timeout (adaptive, like Python)
-        val now = System.currentTimeMillis()
-        val ipFailUntil = directIpFailUntil[targetIp] ?: 0L
-        if (config.cfProxyEnabled && now < ipFailUntil) {
-            Log.i(TAG, "DC$dc$mediaTag direct WS IP cooling down -> fallback")
-            record(epoch, dc, isMedia, TransportRoute.WEBSOCKET, RoutePhase.COOLDOWN)
-            val conn = doFallback(dc, isMedia, config, protoTag, relayInit, tcpFallback, epoch, allowCf = !cfAttempted)
-            if (conn != null) return conn
-            context.ensureActive()
-            connectivity.recordExhausted(epoch, RouteTarget(dc, isMedia))
-            throw ProxyException("All upstream routes unavailable")
-        }
+        val now = transportClockMs()
         val failUntil = dcFailUntil[dcKey] ?: 0L
-        val wsTimeout = if (now < failUntil) WS_FAIL_TIMEOUT_MS else WS_NORMAL_TIMEOUT_MS
+        val wsTimeout = if (probe != null || now < failUntil) WS_FAIL_TIMEOUT_MS else WS_NORMAL_TIMEOUT_MS
 
         // 1. Try WS pool
         context.ensureActive()
         checkEpoch(epoch)
         var pooledWs: RawWebSocket? = null
         val poolStartedAt = transportClockMs()
-        connectivity.recordIfCurrent(epoch) { if (!config.forceTestDc) pooledWs = pool?.get(dc, isMedia) }
+        connectivity.recordIfCurrent(epoch) { if (!config.forceTestDc && probe == null) pooledWs = pool?.get(dc, isMedia) }
         val poolElapsedMs = transportClockMs() - poolStartedAt
         if (pooledWs != null) {
             val ready = pooledWs!!
@@ -385,7 +376,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
                 ProxyStats.connectionsWs.incrementAndGet()
                 if (TgWsProxyServer.globalVerbose) Log.d(TAG, "Pool hit for DC$dc$mediaTag")
                 dcFailUntil.remove(dcKey)
-                directIpFailUntil.remove(targetIp)
+                directCooldown.connected(dcKey, targetIp)
                 DiagnosticLogger.event(
                     "upstream_route_ready",
                     "dc" to dc,
@@ -423,6 +414,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
                     onStage = transportStageObserver(context, epoch, dc, isMedia, "ws_direct", tls = true))
             }
         } catch (_: TransportDialNotStarted) {
+            if (probe != null) directCooldown.releaseUnstarted(probe)
             context.ensureActive()
             checkEpoch(epoch)
             attempted = false
@@ -443,7 +435,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
             checkEpoch(epoch)
             connectivity.recordIfCurrent(epoch, requireInternet = true) { ProxyStats.wsErrors.incrementAndGet() }
             connectivity.recordIfCurrent(epoch, requireInternet = true) {
-                directIpFailUntil[targetIp] = now + DIRECT_IP_FAIL_COOLDOWN_MS
+                if (probe == null) directCooldown.suppress(dcKey, targetIp, redirect = false)
             }
             Log.w(TAG, "DC$dc$mediaTag WS timeout; IP cooldown enabled")
             recordTransportFailure(dc, isMedia, "ws_direct", dialStartedAt, e)
@@ -464,7 +456,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
             }
             if (!connectivity.recordIfCurrent(epoch) {
                 dcFailUntil.remove(dcKey)
-                directIpFailUntil.remove(targetIp)
+                directCooldown.connected(dcKey, targetIp)
                 ProxyStats.connectionsWs.incrementAndGet()
                 DiagnosticLogger.event(
                     "upstream_route_ready",
@@ -484,7 +476,7 @@ class Bridge(private val connectivity: ConnectivityTracker) {
             record(epoch, dc, isMedia, TransportRoute.WEBSOCKET, RoutePhase.FAILED)
             connectivity.recordIfCurrent(epoch, requireInternet = true) {
                 if (allRedirects) {
-                    wsBlacklist.add(dcKey)
+                    directCooldown.suppress(dcKey, targetIp, redirect = true)
                     Log.w(TAG, "DC$dc$mediaTag blacklisted for WS (all redirects)")
                 } else {
                     dcFailUntil[dcKey] = now + DC_FAIL_COOLDOWN_MS
@@ -494,8 +486,10 @@ class Bridge(private val connectivity: ConnectivityTracker) {
         }
 
         // 3. Fallback (CF proxy / TCP)
-        val conn = doFallback(dc, isMedia, config, protoTag, relayInit, tcpFallback, epoch, allowCf = !cfAttempted)
-        if (conn != null) return conn
+        if (!fallbackFirst) {
+            val conn = doFallback(dc, isMedia, config, protoTag, relayInit, tcpFallback, epoch, allowCf = !cfAttempted)
+            if (conn != null) return conn
+        }
 
         context.ensureActive()
         checkEpoch(epoch)

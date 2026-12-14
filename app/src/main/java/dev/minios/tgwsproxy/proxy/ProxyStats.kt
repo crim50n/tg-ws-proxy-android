@@ -20,11 +20,15 @@ object ProxyStats {
     val poolHits = AtomicInteger(0)
     val poolMisses = AtomicInteger(0)
 
+    @Volatile
+    private var recentHandshakes: RecentHandshakes? = null
+
     /** Timestamp (ms) when proxy was last started. 0 = not started. */
     @Volatile
     var startedAtMs: Long = 0L
 
-    fun resetAll() {
+    internal fun resetAll(recentHandshakes: RecentHandshakes? = null) {
+        this.recentHandshakes = recentHandshakes
         connectionsTotal.set(0)
         connectionsActive.set(0)
         connectionsWs.set(0)
@@ -55,6 +59,7 @@ object ProxyStats {
             poolHits = poolHits.get(),
             poolMisses = poolMisses.get(),
             uptimeSeconds = uptimeSec,
+            rejectedHandshakeWarningEpoch = recentHandshakes?.warningEpoch(),
         )
     }
 
@@ -88,4 +93,58 @@ data class StatsSnapshot(
     val poolHits: Int = 0,
     val poolMisses: Int = 0,
     val uptimeSeconds: Long = 0,
+    val rejectedHandshakeWarningEpoch: Long? = null,
 )
+
+/** Per-run window of complete MTProto parses, independent of the cumulative counters. */
+internal class RecentHandshakes(
+    private val connectivity: ConnectivityTracker,
+    private val clock: () -> Long,
+) {
+    private data class Sample(val timeMs: Long, val rejected: Boolean)
+
+    private val samples = ArrayDeque<Sample>()
+    private var epoch = connectivity.state.value.epoch
+
+    fun record(epoch: Long, rejected: Boolean) {
+        connectivity.recordIfCurrent(epoch) {
+            synchronized(this) {
+                moveToEpoch(epoch)
+                val now = clock()
+                expire(now)
+                if (samples.size == MAX_SAMPLES) samples.removeFirst()
+                samples.addLast(Sample(now, rejected))
+            }
+        }
+    }
+
+    @Synchronized
+    fun warningEpoch(): Long? {
+        val current = connectivity.state.value
+        // Check the tracker directly, without waiting for the server's network callback.
+        moveToEpoch(current.epoch)
+        if (current.stopped) return null
+        expire(clock())
+        val total = samples.size
+        val rejected = samples.count { it.rejected }
+        return epoch.takeIf { total >= 20 && rejected >= 10 && rejected * 5 >= total }
+    }
+
+    private fun moveToEpoch(currentEpoch: Long) {
+        if (epoch != currentEpoch) {
+            samples.clear()
+            epoch = currentEpoch
+        }
+    }
+
+    private fun expire(now: Long) {
+        while (samples.isNotEmpty() && now - samples.first().timeMs >= MAX_AGE_MS) {
+            samples.removeFirst()
+        }
+    }
+
+    private companion object {
+        const val MAX_SAMPLES = 100
+        const val MAX_AGE_MS = 5 * 60_000L
+    }
+}

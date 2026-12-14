@@ -16,8 +16,8 @@ android {
         applicationId = "dev.minios.tgwsproxy"
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.1.4"
+        versionCode = 18
+        versionName = "2.1.5"
     }
 
     val hasPropertiesFile = File("app/keystore/signing.properties").exists()

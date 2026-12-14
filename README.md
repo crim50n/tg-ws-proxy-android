@@ -95,8 +95,9 @@ certificate before Android asks you to confirm installation.
 
 For connection problems, start with the built-in **Help**. If the problem persists,
 [open an issue](https://github.com/crim50n/tg-ws-proxy-android/issues) with your
-Android version, network type, and steps to reproduce. Diagnostic reports are
-available under **Settings → Support and diagnostics**; review them before sharing,
+Android version, network type, and steps to reproduce. To collect a report, enable
+**Settings → Support and diagnostics → Diagnostic log → Record events** before
+reproducing the issue. Recording is off by default. Review reports before sharing,
 even though recognized sensitive data is redacted.
 
 ## Security

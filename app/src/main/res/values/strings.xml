@@ -12,7 +12,7 @@
     <string name="btn_start">Connect</string>
     <string name="btn_retry">Retry start</string>
     <string name="proxy_resume_pending">The proxy is not running, but will be resumed at device startup. Retry now or tap Stop to cancel automatic restoration.</string>
-    <string name="proxy_command_failed">Unable to complete the proxy action. Try again; details are available in the diagnostic log.</string>
+    <string name="proxy_command_failed">Unable to complete the proxy action. Enable diagnostic logging and try again.</string>
     <string name="btn_stop">Stop</string>
     <string name="btn_stopping">Stopping…</string>
     <string name="open_in_telegram">Open in Telegram</string>
@@ -54,8 +54,8 @@
     <string name="stats_cf_proxy">CF</string>
     <string name="stats_bad">Rejected</string>
     <string name="stats_ws_errors">WebSocket errors</string>
-    <string name="rejected_warning_title">Old proxy entries in Telegram</string>
-    <string name="rejected_warning_message">Many connections are arriving with incorrect proxy settings. This usually means Telegram still has old entries for this local proxy. Delete them, then add the current link again. This stops unnecessary reconnects, reduces battery use, and helps Telegram connect without delays.</string>
+    <string name="rejected_warning_title">Proxy rejecting connections</string>
+    <string name="rejected_warning_message">The proxy rejected many connections in the last 5 minutes. If Telegram cannot connect, check that the correct proxy is selected. If needed, add it again using the link in this app.</string>
     <string name="stats_upload">Sent</string>
     <string name="stats_download">Received</string>
     <string name="stats_pool">Pool hits</string>
@@ -134,10 +134,12 @@
     <string name="power_profile_update_message">After the update, the app applied a more efficient power profile because all five settings still matched the previous defaults. Testing showed that this profile substantially reduces idle CPU and radio wakeups while keeping the proxy usable on most networks.\n\nChanged settings:\n• Keep device awake: off\n• Prepare WebSocket connections: off\n• WebSocket keepalive: 180 seconds\n• Route checks: off\n• Cloudflare domain updates: off\n\nIf at least one power setting differed from the previous defaults, the entire profile was preserved. You can change these options at any time in Settings → Power usage if your network needs a more persistent background connection.</string>
     <string name="understood">Understood</string>
     <string name="settings_connection_log">Diagnostic log</string>
-    <string name="settings_connection_log_desc">Review the always-on privacy-safe log and share a report immediately after a problem.</string>
+    <string name="settings_connection_log_desc">Manage recording, review events and share a report.</string>
     <string name="settings_detailed_stats">Show detailed statistics on the main screen</string>
     <string name="settings_detailed_stats_desc">Displays connection, route, pool, and error counters.</string>
-    <string name="diagnostics_always_on_note">The app continuously keeps a bounded history of recent technical events. After a problem, share the report immediately; reproducing it is not required.</string>
+    <string name="diagnostics_recording">Record events</string>
+    <string name="diagnostics_recording_on">Technical events are stored on this device for up to 7 days. Turning off recording keeps existing entries.</string>
+    <string name="diagnostics_recording_off">To collect a report, turn on recording and repeat the steps that cause the problem.</string>
     <string name="diagnostics_export">Share report</string>
     <string name="diagnostics_clear">Clear diagnostic log</string>
     <string name="diagnostics_export_failed">Unable to share diagnostic report</string>
@@ -229,9 +231,9 @@
     <string name="help_theme_title">Theme and appearance</string>
     <string name="help_theme_text">Select System, Light, or Dark in the theme options. The app uses a Telegram-style palette unless Adaptive colors is enabled on Android 12 or newer, where it uses the device Material You palette.\n\nAppearance changes are saved and applied immediately without restarting the proxy.</string>
     <string name="help_log_title">Diagnostic log</string>
-    <string name="help_log_text">Open Settings → Support and diagnostics → Diagnostic log. Logging runs while the app process is alive and keeps up to approximately 4 MB of recent technical events. Cleanup removes events older than 7 days. The bounded queue can drop events under load; share a report soon after a problem.\n\nMessage and media contents are not logged. Recognized proxy links, secrets, IP addresses, and sensitive fields are redacted, including during export, but review reports before sharing. Reports include app and OS details and the device model.\n\nClearing the log removes stored history, not previously exported or shared copies. Logging continues while the process is running.</string>
+    <string name="help_log_text">Recording is off by default. Open Settings → Support and diagnostics → Diagnostic log, turn on Record events and reproduce the problem. No proxy restart is needed. Your choice is saved across app restarts.\n\nThe log keeps about 4 MB of recent events. Entries older than 7 days are removed automatically. Some events may be dropped under load. Message and media contents are not logged. Recognized proxy links, secrets and IP addresses are redacted. Review the report before sharing: it includes app and OS details and the device model.\n\nTurning off recording keeps existing entries. Clearing the log does not change the recording setting or delete previously shared copies.</string>
     <string name="help_troubleshooting_title">Troubleshooting</string>
-    <string name="help_troubleshooting_text">First check that Telegram has the current proxy selected; remove old entries and add the current link again. Confirm internet access and complete any Wi-Fi sign-in. If the local port is occupied, stop the app using it or choose another port.\n\nFor stalled media, let Telegram reconnect or retry the download. In manual mode, try Cloudflare first and exit Settings to apply it. Test CF domains if needed, but a successful test does not guarantee media playback.\n\nFor screen-off failures, check Android background and battery restrictions; keeping the device awake may help. If the problem persists, review and share a diagnostic report soon after the failure, with a description of what stopped working.</string>
+    <string name="help_troubleshooting_text">First check that Telegram has the current proxy selected; remove old entries and add the current link again. Confirm internet access and complete any Wi-Fi sign-in. If the local port is occupied, stop the app using it or choose another port.\n\nFor stalled media, let Telegram reconnect or retry the download. In manual mode, try Cloudflare first and exit Settings to apply it. Test CF domains if needed, but a successful test does not guarantee media playback.\n\nFor screen-off failures, check Android background and battery restrictions; keeping the device awake may help. If the problem persists, enable diagnostic logging, reproduce the issue, then review and share a report with a description of what stopped working.</string>
     <string name="help_background_title">Background operation</string>
     <string name="help_background_text">There is no separate startup switch. Starting the proxy saves your intention to keep it enabled; after device startup the app attempts to restore it. Stop in the app or notification, or switching off the Quick Settings tile, cancels restoration. A process crash, system shutdown, or internal restart does not count as Stop.\n\nIf startup fails, the main screen offers Retry start and Stop so you can cancel restoration even while the proxy is not running. When upgrading from a version with the startup switch, its saved value is used initially; subsequent Start and Stop actions determine the behavior.\n\nAndroid force-stop and background restrictions can prevent restoration. Reopen the app after force-stop and retry starting if needed. The service notification provides Restart and Stop controls; traffic display is optional.</string>
     <string name="help_status_title">Status and statistics</string>

@@ -868,7 +868,7 @@ private fun SettingsSubsectionTitle(text: String) {
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     description: String,
     checked: Boolean,

@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "2.1.4",
-  "releaseUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/tag/v2.1.4",
-  "apkUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/download/v2.1.4/tg-ws-proxy-2.1.4.apk",
-  "checksumUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/download/v2.1.4/tg-ws-proxy-2.1.4.apk.sha256"
+  "versionCode": 18,
+  "versionName": "2.1.5",
+  "releaseUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/tag/v2.1.5",
+  "apkUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/download/v2.1.5/tg-ws-proxy-2.1.5.apk",
+  "checksumUrl": "https://github.com/crim50n/tg-ws-proxy-android/releases/download/v2.1.5/tg-ws-proxy-2.1.5.apk.sha256"
 }

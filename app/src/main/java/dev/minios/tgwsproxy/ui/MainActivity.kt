@@ -223,6 +223,7 @@ private fun AppNavigation(viewModel: MainViewModel, pendingUpdateOpen: Boolean, 
             LogScreen(
                 entries = diagnosticEntries,
                 diagnosticState = diagnosticState,
+                onRecordingChange = viewModel::setDiagnosticRecording,
                 onExportDiagnostics = { viewModel.exportDiagnostics() },
                 onClearDiagnostics = { viewModel.clearDiagnostics() },
                 onBack = { currentScreen = Screen.Settings },

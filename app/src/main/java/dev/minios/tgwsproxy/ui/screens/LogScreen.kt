@@ -28,6 +28,7 @@ import dev.minios.tgwsproxy.ui.theme.StatusGreen
 fun LogScreen(
     entries: List<DiagnosticEntry>,
     diagnosticState: DiagnosticState,
+    onRecordingChange: (Boolean) -> Unit,
     onExportDiagnostics: () -> Unit,
     onClearDiagnostics: () -> Unit,
     onBack: () -> Unit,
@@ -93,10 +94,14 @@ fun LogScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(modifier = Modifier.widthIn(max = 640.dp).fillMaxSize().padding(16.dp)) {
-                Text(
-                    text = stringResource(R.string.diagnostics_always_on_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SettingsSwitchRow(
+                    title = stringResource(R.string.diagnostics_recording),
+                    description = stringResource(
+                        if (diagnosticState.recording) R.string.diagnostics_recording_on
+                        else R.string.diagnostics_recording_off
+                    ),
+                    checked = diagnosticState.recording,
+                    onCheckedChange = onRecordingChange,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 if (entries.isEmpty()) {

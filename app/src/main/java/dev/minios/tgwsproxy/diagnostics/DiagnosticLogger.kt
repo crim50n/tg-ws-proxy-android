@@ -7,6 +7,7 @@ import dev.minios.tgwsproxy.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -21,6 +22,7 @@ enum class DiagnosticLevel { DEBUG, INFO, WARN, ERROR, FATAL }
 
 data class DiagnosticState(
     val sizeBytes: Long = 0L,
+    val recording: Boolean = false,
 ) {
     val hasLog: Boolean get() = sizeBytes > 0
 }
@@ -101,6 +103,7 @@ object DiagnosticRedactor {
 
 object DiagnosticLogger {
     private const val PREFS_NAME = "diagnostic_logging"
+    private const val KEY_RECORDING_ENABLED = "recording_enabled"
     private const val LEGACY_KEY_RECORDING = "recording"
     private const val LEGACY_KEY_EXPIRES_AT = "expires_at"
     private const val RETENTION_MS = 7 * 24 * 60 * 60_000L
@@ -145,6 +148,9 @@ object DiagnosticLogger {
         val applicationContext = context.applicationContext
         appContext = applicationContext
         if (!initialized.compareAndSet(false, true)) return
+        val preferences = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val recording = preferences.getBoolean(KEY_RECORDING_ENABLED, false)
+        _state.update { it.copy(recording = recording) }
         writer.execute {
             runCatching {
                 synchronized(fileLock) {
@@ -173,6 +179,15 @@ object DiagnosticLogger {
         )
     }
 
+    fun setRecording(enabled: Boolean) {
+        val context = appContext ?: return
+        synchronized(operationLock) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_RECORDING_ENABLED, enabled).apply()
+            _state.update { it.copy(recording = enabled) }
+        }
+    }
+
     fun event(name: String, vararg fields: Pair<String, Any?>) {
         write(DiagnosticLevel.INFO, name, fields)
     }
@@ -186,6 +201,7 @@ object DiagnosticLogger {
     }
 
     fun failure(name: String, error: Throwable, vararg fields: Pair<String, Any?>) {
+        if (!_state.value.recording) return
         write(
             DiagnosticLevel.ERROR,
             name,
@@ -198,6 +214,7 @@ object DiagnosticLogger {
     }
 
     fun recordCrash(thread: Thread, error: Throwable) {
+        if (!_state.value.recording) return
         write(
             DiagnosticLevel.FATAL,
             "uncaught_exception",
@@ -251,7 +268,7 @@ object DiagnosticLogger {
                         export.appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                         export.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                         export.appendLine("Exported: ${formatTimestamp()}")
-                        export.appendLine("Logging: always on, INFO and above plus selected transport events")
+                        export.appendLine("Recording at export: ${if (_state.value.recording) "on" else "off"}")
                         export.appendLine("Dropped before persistence: ${droppedEntries.get()}")
                         export.appendLine("Sensitive proxy links, secrets, hostnames, and IP addresses are redacted.")
                         export.appendLine()
@@ -277,9 +294,9 @@ object DiagnosticLogger {
         name: String,
         fields: Array<out Pair<String, Any?>>,
     ) {
+        if (!_state.value.recording || (level == DiagnosticLevel.DEBUG && !BuildConfig.DEBUG)) return
         synchronized(operationLock) {
-            if (level == DiagnosticLevel.DEBUG && !BuildConfig.DEBUG) return
-            if (appContext == null) return
+            if (!_state.value.recording) return
             val safeName = name.replace(Regex("[^a-zA-Z0-9_.-]"), "_").take(80)
             val details = fields.joinToString(" ") { (key, value) ->
                 val safeKey = key.replace(Regex("[^a-zA-Z0-9_.-]"), "_").take(40)
@@ -379,9 +396,8 @@ object DiagnosticLogger {
     }
 
     private fun refreshState(context: Context) {
-        _state.value = DiagnosticState(
-            sizeBytes = currentFile(context).length() + previousFile(context).length(),
-        )
+        val sizeBytes = currentFile(context).length() + previousFile(context).length()
+        _state.update { it.copy(sizeBytes = sizeBytes) }
     }
 
     private fun clearLegacyRecordingState(context: Context) {

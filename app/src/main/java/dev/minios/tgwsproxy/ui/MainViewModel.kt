@@ -241,6 +241,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setDiagnosticRecording(enabled: Boolean) {
+        viewModelScope.launch {
+            diagnosticActionMutex.withLock {
+                withContext(Dispatchers.IO) { DiagnosticLogger.setRecording(enabled) }
+            }
+        }
+    }
+
     fun clearDiagnostics() {
         viewModelScope.launch {
             diagnosticActionMutex.withLock {

@@ -9,6 +9,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -73,14 +75,16 @@ internal class CfTransportPolicy(
     private val clock: () -> Long = ::transportClockMs,
     private val timeoutCooldownMs: Long = 30_000,
     private val modeTimeoutMs: Long = 3_000,
+    private val pauseConnectErrors: Boolean = false,
 ) {
     private data class Key(val domain: String, val secure: Boolean)
-    private enum class Unavailable { BUSY, TIMEOUT }
+    private enum class Unavailable { BUSY, CONNECT_ERROR, TIMEOUT }
+    private data class Pause(val until: Long, val reason: Unavailable)
     internal data class Connected<T>(val value: T, val secure: Boolean)
 
     private val lock = Any()
     private val inFlight = mutableSetOf<Key>()
-    private val retryAfter = mutableMapOf<Key, Long>()
+    private val retryAfter = mutableMapOf<Key, Pause>()
     private var tlsSuccesses = 0L
     private var httpSuccesses = 0L
     private var lastSuccessfulMode = true
@@ -96,7 +100,7 @@ internal class CfTransportPolicy(
 
     fun tlsAvailable(domain: String): Boolean = synchronized(lock) {
         val key = key(domain, secure = true)
-        key !in inFlight && retryAfter[key]?.let { it > clock() } != true
+        key !in inFlight && retryAfter[key]?.let { it.until > clock() } != true
     }
 
     suspend fun <T : Any> connect(
@@ -120,7 +124,12 @@ internal class CfTransportPolicy(
             when (acquire(key)) {
                 Unavailable.BUSY -> {
                     onSkipped()
-                    return null // A concurrent attempt is not evidence of a timeout.
+                    return null
+                }
+                Unavailable.CONNECT_ERROR -> {
+                    onSkipped()
+                    if (secure) return null // Refusal must not cause a TLS downgrade.
+                    continue
                 }
                 Unavailable.TIMEOUT -> {
                     onSkipped()
@@ -128,7 +137,7 @@ internal class CfTransportPolicy(
                 }
                 null -> Unit
             }
-            var timedOut = false
+            var pause: Unavailable? = null
             try {
                 return Connected(dial(secure, timeout), secure)
             } catch (e: CancellationException) {
@@ -137,13 +146,21 @@ internal class CfTransportPolicy(
                 currentCoroutineContext().ensureActive()
                 val timeoutFailure = isTransportTimeout(e)
                 onFailure(secure, e)
-                if (!timeoutFailure) return null
-                timedOut = timeout == modeTimeoutMs
-                if (timedOut) fullTimeouts++
+                if (!timeoutFailure) {
+                    if (pauseConnectErrors && (e is ConnectException || e is NoRouteToHostException)) {
+                        pause = Unavailable.CONNECT_ERROR
+                        if (!secure) continue // A previously preferred HTTP route may now be down.
+                    }
+                    return null
+                }
+                if (timeout == modeTimeoutMs) {
+                    pause = Unavailable.TIMEOUT
+                    fullTimeouts++
+                }
             } finally {
                 synchronized(lock) {
                     // A truncated final probe does not establish a full timeout for this mode.
-                    if (timedOut) retryAfter[key] = clock() + timeoutCooldownMs
+                    pause?.let { retryAfter[key] = Pause(clock() + timeoutCooldownMs, it) }
                     inFlight.remove(key)
                 }
             }
@@ -159,9 +176,9 @@ internal class CfTransportPolicy(
 
     private fun acquire(key: Key): Unavailable? = synchronized(lock) {
         val now = clock()
-        retryAfter.entries.removeAll { it.value <= now }
+        retryAfter.entries.removeAll { it.value.until <= now }
+        retryAfter[key]?.let { return@synchronized it.reason }
         when {
-            key in retryAfter -> Unavailable.TIMEOUT
             !inFlight.add(key) -> Unavailable.BUSY
             else -> null
         }

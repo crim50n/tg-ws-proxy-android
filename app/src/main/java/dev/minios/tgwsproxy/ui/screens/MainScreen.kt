@@ -209,11 +209,8 @@ fun MainScreen(
                 }
 
                 AnimatedVisibility(
-                    visible =
-                        shouldWarnRejectedConnections(
-                            total = stats.connectionsTotal,
-                            rejected = stats.connectionsBad,
-                        ),
+                    visible = isRunning && !connectivity.stopped &&
+                        stats.rejectedHandshakeWarningEpoch == connectivity.epoch,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) {
@@ -236,10 +233,6 @@ fun MainScreen(
             }
         }
     }
-}
-
-internal fun shouldWarnRejectedConnections(total: Int, rejected: Int): Boolean {
-    return total >= 20 && rejected >= 10 && rejected.toLong() * 5 >= total.toLong()
 }
 
 @Composable

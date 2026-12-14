@@ -43,6 +43,7 @@ class TgWsProxyServer(
     // Throttle invalid handshake log spam
     private val badHandshakeCount = AtomicLong(0)
     private var lastBadHandshakeLog = 0L
+    private val recentHandshakes = RecentHandshakes(connectivity, SystemClock::elapsedRealtime)
 
     // Track active handlers and sockets for deterministic shutdown.
     private val clientJobs = ConcurrentHashMap.newKeySet<Job>()
@@ -96,7 +97,7 @@ class TgWsProxyServer(
             return@withContext
         }
 
-        ProxyStats.resetAll()
+        ProxyStats.resetAll(recentHandshakes)
         ProxyStats.startedAtMs = System.currentTimeMillis()
         badHandshakeCount.set(0)
         lastBadHandshakeLog = 0L
@@ -408,6 +409,7 @@ class TgWsProxyServer(
 
             // Parse handshake
             val handshake = MtProtoCrypto.parseHandshake(initData, config.secretBytes())
+            recentHandshakes.record(epoch, rejected = handshake == null)
             if (handshake == null) {
                 // Count only crypto/protocol failures as bad handshakes.
                 // This is where Python increments connections_bad.
